@@ -1,0 +1,1235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IP Geolocation Lookup — v1.0.0</title>
+  <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+  <style>
+    :root {
+      --bg: #050a14;
+      --surface: rgba(15, 23, 42, 0.84);
+      --surface-elevated: rgba(20, 30, 54, 0.9);
+      --surface-alt: rgba(8, 13, 26, 0.9);
+      --border: rgba(148, 163, 184, 0.16);
+      --border-hover: rgba(96, 165, 250, 0.45);
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --accent: #06b6d4;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --error: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(16px, 3vw, 48px);
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* Animated Background Layer */
+    .bg-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 0%, #0f1d38 0%, var(--bg) 70%);
+    }
+
+    .bg-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+      background-size: 44px 44px;
+      mask-image: radial-gradient(ellipse at center, black 35%, transparent 82%);
+    }
+
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(80px);
+      opacity: 0.42;
+      will-change: transform;
+    }
+
+    .orb-1 {
+      width: clamp(260px, 38vw, 540px);
+      height: clamp(260px, 38vw, 540px);
+      background: #2563eb;
+      top: -10%;
+      left: -8%;
+      animation: floatOrbOne 18s ease-in-out infinite alternate;
+    }
+
+    .orb-2 {
+      width: clamp(240px, 34vw, 480px);
+      height: clamp(240px, 34vw, 480px);
+      background: #0891b2;
+      bottom: -12%;
+      right: -8%;
+      animation: floatOrbTwo 22s ease-in-out infinite alternate;
+    }
+
+    .orb-3 {
+      width: clamp(180px, 24vw, 340px);
+      height: clamp(180px, 24vw, 340px);
+      background: #10b981;
+      top: 42%;
+      left: 55%;
+      opacity: 0.22;
+      animation: floatOrbThree 16s ease-in-out infinite alternate;
+    }
+
+    @keyframes floatOrbOne {
+      0% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(6vw, 5vh) scale(1.08); }
+      100% { transform: translate(-2vw, 9vh) scale(0.96); }
+    }
+
+    @keyframes floatOrbTwo {
+      0% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(-7vw, -6vh) scale(1.1); }
+      100% { transform: translate(3vw, -3vh) scale(0.95); }
+    }
+
+    @keyframes floatOrbThree {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(-10vw, -8vh) scale(1.15); }
+    }
+
+    @keyframes cardEntrance {
+      from {
+        opacity: 0;
+        transform: translateY(16px) scale(0.985);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    @keyframes modalPop {
+      from {
+        opacity: 0;
+        transform: translateY(14px) scale(0.95);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.55; }
+    }
+
+    @keyframes staggerUp {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .app-wrapper {
+      width: 100%;
+      max-width: 860px;
+      background: var(--surface);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: clamp(18px, 3.2vw, 34px);
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      animation: cardEntrance 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .title-group {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .live-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 12px var(--success);
+      animation: pulseDot 2.2s infinite ease-in-out;
+      flex-shrink: 0;
+    }
+
+    .header h1 {
+      font-size: clamp(20px, 2.4vw, 28px);
+      font-weight: 700;
+      letter-spacing: -0.4px;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .version-badge {
+      background: linear-gradient(135deg, rgba(59, 130, 246, 0.2), rgba(6, 182, 212, 0.16));
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 12px;
+      border-radius: 999px;
+      letter-spacing: 0.3px;
+    }
+
+    .track-banner {
+      display: none;
+      margin-bottom: 16px;
+      padding: 11px 14px;
+      border-radius: 12px;
+      background: rgba(6, 182, 212, 0.12);
+      border: 1px solid rgba(6, 182, 212, 0.35);
+      color: #a5f3fc;
+      font-size: 13px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .track-banner.active {
+      display: flex;
+    }
+
+    .track-banner.tracked {
+      background: rgba(16, 185, 129, 0.12);
+      border-color: rgba(16, 185, 129, 0.38);
+      color: #6ee7b7;
+    }
+
+    .track-banner-text {
+      word-break: break-word;
+    }
+
+    .subtitle {
+      color: var(--text-muted);
+      font-size: clamp(13.5px, 1.3vw, 15px);
+      margin-bottom: 22px;
+      line-height: 1.6;
+    }
+
+    .search-bar {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 13px 16px;
+      border-radius: 12px;
+      font-size: 15px;
+      outline: none;
+      transition: border-color 0.25s, box-shadow 0.25s, background 0.25s;
+    }
+
+    input[type="text"]:focus {
+      border-color: var(--primary);
+      background: rgba(11, 18, 36, 0.98);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22);
+    }
+
+    .captcha-box {
+      margin-bottom: 14px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      padding: 12px 18px;
+      border: none;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.18s ease, background 0.2s ease, border-color 0.2s ease, opacity 0.2s ease, box-shadow 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .btn-sm {
+      padding: 7px 12px;
+      font-size: 12px;
+      border-radius: 9px;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--primary), #1d4ed8);
+      color: #ffffff;
+      box-shadow: 0 8px 22px rgba(37, 99, 235, 0.32);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, #60a5fa, var(--primary));
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      background: var(--surface-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      border-color: var(--border-hover);
+      background: var(--surface-elevated);
+      transform: translateY(-1px);
+    }
+
+    .btn-danger {
+      background: linear-gradient(135deg, #ef4444, #dc2626);
+      color: #ffffff;
+      box-shadow: 0 8px 20px rgba(239, 68, 68, 0.3);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .status-bar {
+      font-size: 13.5px;
+      min-height: 22px;
+      margin-bottom: 18px;
+      color: var(--text-muted);
+      transition: color 0.2s ease;
+    }
+
+    .status-bar.error {
+      color: var(--error);
+      font-weight: 500;
+    }
+
+    .status-bar.success {
+      color: var(--success);
+    }
+
+    .status-bar.warn {
+      color: var(--warning);
+    }
+
+    .results-section {
+      display: none;
+    }
+
+    .results-section.visible {
+      display: block;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .info-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 15px;
+      transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+      animation: staggerUp 0.35s ease backwards;
+    }
+
+    .info-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--border-hover);
+      background: var(--surface-elevated);
+    }
+
+    .info-card:nth-child(2) { animation-delay: 0.03s; }
+    .info-card:nth-child(3) { animation-delay: 0.06s; }
+    .info-card:nth-child(4) { animation-delay: 0.09s; }
+    .info-card:nth-child(5) { animation-delay: 0.12s; }
+    .info-card:nth-child(6) { animation-delay: 0.15s; }
+    .info-card:nth-child(7) { animation-delay: 0.18s; }
+    .info-card:nth-child(8) { animation-delay: 0.21s; }
+    .info-card:nth-child(9) { animation-delay: 0.24s; }
+
+    .info-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.65px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .info-value {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    .tag-safe {
+      color: var(--success);
+    }
+
+    .tag-vpn {
+      color: var(--error);
+    }
+
+    .map-container {
+      width: 100%;
+      height: clamp(240px, 34vw, 360px);
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      margin-bottom: 18px;
+      background: var(--surface-alt);
+      animation: staggerUp 0.4s ease backwards;
+      animation-delay: 0.2s;
+    }
+
+    .map-container iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+
+    .actions-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Custom Tracking Link Generator */
+    .panel-box {
+      margin-top: 22px;
+      padding: 18px;
+      border-radius: 16px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+    }
+
+    .panel-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .panel-desc {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+      line-height: 1.5;
+    }
+
+    .track-controls {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .generated-link-box {
+      display: none;
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px dashed rgba(96, 165, 250, 0.45);
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+
+    .generated-link-box.visible {
+      display: flex;
+    }
+
+    .generated-link-text {
+      font-size: 13px;
+      color: #93c5fd;
+      word-break: break-all;
+      flex: 1;
+    }
+
+    .external-link {
+      color: #7dd3fc;
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .external-link:hover {
+      text-decoration: underline;
+    }
+
+    .footer-note {
+      margin-top: 24px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      line-height: 1.5;
+    }
+
+    .dev-credit strong {
+      color: var(--text);
+    }
+
+    .dev-credit a {
+      color: #7dd3fc;
+      text-decoration: none;
+    }
+
+    .dev-credit a:hover {
+      text-decoration: underline;
+    }
+
+    /* Popup Modal */
+    .popup-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.82);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 9999;
+    }
+
+    .popup-backdrop.active {
+      display: flex;
+    }
+
+    .popup-card {
+      width: 100%;
+      max-width: 450px;
+      background: #111827;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      border-radius: 18px;
+      padding: 26px;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.7);
+      animation: modalPop 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    .popup-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    .popup-card h2 {
+      font-size: 20px;
+      margin-bottom: 10px;
+      color: #ffffff;
+    }
+
+    .popup-card p {
+      font-size: 14px;
+      color: var(--text-muted);
+      line-height: 1.6;
+      margin-bottom: 20px;
+    }
+
+    .popup-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+    }
+
+    @media (max-width: 768px) {
+      .grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 560px) {
+      body {
+        justify-content: flex-start;
+      }
+      .search-bar, .track-controls {
+        flex-direction: column;
+      }
+      .search-bar .btn, .track-controls .btn {
+        width: 100%;
+      }
+      .grid {
+        grid-template-columns: 1fr;
+      }
+      .actions-row {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .actions-row .btn {
+        width: 100%;
+      }
+    }
+
+    @media (min-width: 1600px) {
+      .app-wrapper {
+        max-width: 1160px;
+        padding: 42px;
+        border-radius: 24px;
+      }
+      .header h1 {
+        font-size: 34px;
+      }
+      .version-badge {
+        font-size: 14px;
+        padding: 6px 14px;
+      }
+      .subtitle, .status-bar {
+        font-size: 17px;
+      }
+      input[type="text"], .btn {
+        font-size: 16px;
+        padding: 15px 22px;
+      }
+      .info-label {
+        font-size: 12.5px;
+      }
+      .info-value {
+        font-size: 18px;
+      }
+      .map-container {
+        height: 420px;
+      }
+      .footer-note {
+        font-size: 14.5px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .orb, .live-dot, .app-wrapper, .info-card, .map-container, .popup-card {
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-canvas" aria-hidden="true">
+    <div class="bg-grid"></div>
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <div class="app-wrapper" id="mainApp">
+    <div class="header">
+      <div class="title-group">
+        <span class="live-dot" aria-hidden="true"></span>
+        <h1>IP Geolocation Finder</h1>
+      </div>
+      <div class="header-right">
+        <span class="version-badge">Web Version 1.0.0</span>
+      </div>
+    </div>
+
+    <div id="trackBanner" class="track-banner">
+      <span id="trackBannerText" class="track-banner-text"></span>
+      <button type="button" class="btn btn-danger btn-sm" id="trashTrackBtn" onclick="trashTrackedData()">
+        Trash
+      </button>
+    </div>
+
+    <p class="subtitle">
+      Enter any IPv4 or IPv6 address to inspect its network, ISP, VPN status, and approximate geographic location. Leave the input blank to check your current public IP.
+    </p>
+
+    <div class="search-bar">
+      <input
+        type="text"
+        id="ipInput"
+        placeholder="Enter IP address (e.g., 8.8.8.8 or 1.1.1.1)"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <button class="btn btn-primary" id="lookupBtn" onclick="lookupIP(false, true)">Lookup IP</button>
+      <button class="btn btn-secondary" id="myIpBtn" onclick="lookupMyIP(false)">My IP</button>
+    </div>
+
+    <!-- Google reCAPTCHA v2 Box (Live Site Key Required) -->
+    <div class="captcha-box" id="captchaBox">
+      <div id="recaptchaWidget"></div>
+    </div>
+
+    <div id="statusBar" class="status-bar">Ready.</div>
+
+    <div id="resultsSection" class="results-section">
+      <div class="grid">
+        <div class="info-card">
+          <div class="info-label">IP Address</div>
+          <div class="info-value" id="valIp">-</div>
+        </div>
+        <div class="info-card">
+          <div class="info-label">VPN / Proxy Status</div>
+          <div class="info-value" id="valVpn">-</div>
+        </div>
+        <div class="info-card">
+          <div class="info-label">Country</div>
+          <div class="info-value" id="valCountry">-</div>
+        </div>
+        <div class="info-card">
+          <div class="info-label">Region / State</div>
+          <div class="info-value" id="valRegion">-</div>
+        </div>
+        <div class="info-card">
+          <div class="info-label">City</div>
+          <div class="info-value" id="valCity">-</div>
+        </div>
+        <div class="info-card">
+          <div class="info-label">ISP / Organization</div>
+          <div class="info-value" id="valIsp">-</div>
+        </div>
+        <div class="info-card">
+          <div class="info-label">ASN</div>
+          <div class="info-value" id="valAsn">-</div>
+        </div>
+        <div class="info-card">
+          <div class="info-label">Timezone</div>
+          <div class="info-value" id="valTimezone">-</div>
+        </div>
+        <div class="info-card">
+          <div class="info-label">Coordinates (Lat, Lon)</div>
+          <div class="info-value" id="valCoords">-</div>
+        </div>
+      </div>
+
+      <div class="map-container" id="mapBox">
+        <iframe id="mapFrame" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+      </div>
+
+      <div class="actions-row">
+        <a id="googleMapsLink" class="external-link" href="#" target="_blank" rel="noopener noreferrer">
+          Open in Google Maps &rarr;
+        </a>
+        <button class="btn btn-secondary" onclick="copyReport()">Copy Result</button>
+      </div>
+    </div>
+
+    <!-- Custom Tracking Link Generator -->
+    <div class="panel-box">
+      <div class="panel-title">Custom Tracking Link Generator</div>
+      <p class="panel-desc">
+        Create a custom tracking link with an optional label. When someone opens the link, their IP, device, browser, and approximate location are recorded.
+      </p>
+      <div class="track-controls">
+        <input
+          type="text"
+          id="trackLabelInput"
+          placeholder="Optional label (e.g., campaign-01 or friend-link)"
+          autocomplete="off"
+        />
+        <button class="btn btn-primary" onclick="generateTrackingLink()">Generate Link</button>
+      </div>
+      <div id="generatedLinkBox" class="generated-link-box">
+        <span id="generatedLinkText" class="generated-link-text"></span>
+        <button class="btn btn-secondary btn-sm" onclick="copyTrackingLink()">Copy Link</button>
+      </div>
+    </div>
+
+    <div class="footer-note">
+      <div class="dev-credit">
+        Developer: <strong>Mahinur Rahman Saif</strong> &bull;
+        <a href="mailto:mahinurrahmansaif@gmail.com">mahinurrahmansaif@gmail.com</a>
+      </div>
+      <div>IP Geolocation Lookup v1.0.0</div>
+    </div>
+  </div>
+
+  <!-- VPN Blocking Popup Modal -->
+  <div class="popup-backdrop" id="vpnPopup" role="dialog" aria-modal="true" aria-labelledby="popupTitle">
+    <div class="popup-card">
+      <span class="popup-badge">VPN / Proxy Blocked</span>
+      <h2 id="popupTitle">VPN Connection Detected</h2>
+      <p id="popupMessage">
+        A VPN, proxy, or anonymizer was detected on this IP address. Please disable your VPN and try again.
+      </p>
+      <div class="popup-actions">
+        <button class="btn btn-danger" onclick="closeVpnPopup()">Dismiss Popup</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Put your live Google reCAPTCHA v2 Site Key here (test key removed)
+    const RECAPTCHA_SITE_KEY = "6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI";
+    const FIREBASE_DB_URL = "https://free-fire-panel-a9787-default-rtdb.firebaseio.com/";
+    const LOCAL_LOGS_KEY = "ip_finder_visitor_logs_v1";
+
+    let latestData = null;
+    let hasLoggedCurrentVisit = false;
+    let recaptchaWidgetId = null;
+
+    const urlParams = new URLSearchParams(window.location.search);
+    let activeTrackCode = (urlParams.get("track") || "").trim();
+    let activeTrackLabel = (urlParams.get("label") || "").trim();
+    let trackPhase = (activeTrackCode || activeTrackLabel) ? "Tracking" : "";
+
+    function formatSessionDisplay() {
+      const base = activeTrackLabel
+        ? `${activeTrackCode || "link"} (${activeTrackLabel})`
+        : (activeTrackCode || "link");
+      return `${base} (${trackPhase})`;
+    }
+
+    function updateTrackingBanner(phase) {
+      const banner = document.getElementById("trackBanner");
+      const textEl = document.getElementById("trackBannerText");
+
+      if (!activeTrackCode && !activeTrackLabel) {
+        banner.classList.remove("active", "tracked");
+        textEl.textContent = "";
+        return;
+      }
+
+      if (phase) {
+        trackPhase = phase;
+      }
+
+      textEl.textContent = `Tracking Link Active — Session: ${formatSessionDisplay()}`;
+      banner.classList.add("active");
+      banner.classList.toggle("tracked", trackPhase === "Tracked");
+    }
+
+    function trashTrackedData() {
+      const targetTag = activeTrackLabel
+        ? `${activeTrackCode || "custom"}:${activeTrackLabel}`
+        : activeTrackCode;
+
+      if (targetTag) {
+        try {
+          const existing = JSON.parse(localStorage.getItem(LOCAL_LOGS_KEY) || "[]");
+          const filtered = existing.filter((row) => row.trackTag !== targetTag);
+          localStorage.setItem(LOCAL_LOGS_KEY, JSON.stringify(filtered));
+        } catch {}
+      }
+
+      activeTrackCode = "";
+      activeTrackLabel = "";
+      trackPhase = "";
+      hasLoggedCurrentVisit = false;
+
+      const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+      window.history.replaceState({}, document.title, cleanUrl);
+      updateTrackingBanner("");
+      setStatus("Tracked session data trashed and session cleared.", "success");
+    }
+
+    function mountRecaptcha(retryCount = 0) {
+      if (!RECAPTCHA_SITE_KEY) {
+        setStatus("Set RECAPTCHA_SITE_KEY in script to enable live Google reCAPTCHA.", "warn");
+        return;
+      }
+
+      if (window.grecaptcha && typeof window.grecaptcha.render === "function") {
+        try {
+          recaptchaWidgetId = window.grecaptcha.render("recaptchaWidget", {
+            sitekey: RECAPTCHA_SITE_KEY
+          });
+        } catch {}
+      } else if (retryCount < 15) {
+        setTimeout(() => mountRecaptcha(retryCount + 1), 300);
+      }
+    }
+
+    function isCaptchaVerified() {
+      if (!RECAPTCHA_SITE_KEY) {
+        return false;
+      }
+      if (window.grecaptcha && recaptchaWidgetId !== null) {
+        const token = window.grecaptcha.getResponse(recaptchaWidgetId);
+        return Boolean(token && token.length > 0);
+      }
+      return false;
+    }
+
+    function resetCaptcha() {
+      if (window.grecaptcha && recaptchaWidgetId !== null) {
+        try {
+          window.grecaptcha.reset(recaptchaWidgetId);
+        } catch {}
+      }
+    }
+
+    function getDeviceAndBrowser() {
+      const ua = navigator.userAgent || "";
+      let device = "Desktop";
+      if (/iPad|Tablet/i.test(ua)) device = "Tablet";
+      else if (/Mobi|Android|iPhone/i.test(ua)) device = "Mobile";
+
+      let browser = "Browser";
+      if (/Edg\//i.test(ua)) browser = "Edge";
+      else if (/OPR\//i.test(ua)) browser = "Opera";
+      else if (/Chrome\//i.test(ua)) browser = "Chrome";
+      else if (/Firefox\//i.test(ua)) browser = "Firefox";
+      else if (/Safari\//i.test(ua)) browser = "Safari";
+
+      return `${device} / ${browser}`;
+    }
+
+    function generateTrackingLink() {
+      const labelRaw = document.getElementById("trackLabelInput").value.trim();
+      const code = Math.random().toString(36).substring(2, 8).toUpperCase();
+      const cleanBase = `${window.location.origin}${window.location.pathname}`;
+      const params = new URLSearchParams({ track: code });
+      if (labelRaw) params.set("label", labelRaw);
+
+      const fullUrl = `${cleanBase}?${params.toString()}`;
+      document.getElementById("generatedLinkText").textContent = fullUrl;
+      document.getElementById("generatedLinkBox").classList.add("visible");
+      setStatus("Custom tracking link generated.", "success");
+    }
+
+    function copyTrackingLink() {
+      const linkText = document.getElementById("generatedLinkText").textContent;
+      if (!linkText) return;
+      navigator.clipboard.writeText(linkText).then(() => {
+        setStatus("Tracking link copied to clipboard.", "success");
+      }).catch(() => {
+        setStatus("Could not copy link automatically.", "error");
+      });
+    }
+
+    async function saveVisitorLog(info) {
+      const trackTag = activeTrackLabel
+        ? `${activeTrackCode || "custom"}:${activeTrackLabel}`
+        : (activeTrackCode || "direct");
+
+      const entry = {
+        timestamp: new Date().toISOString(),
+        ip: info.ip || "-",
+        location: `${info.city || "-"}, ${info.country || "-"}`,
+        deviceBrowser: getDeviceAndBrowser(),
+        vpn: info.isVpn ? `VPN (${info.vpnReason})` : "Clean",
+        trackTag
+      };
+
+      const cleanBase = FIREBASE_DB_URL.replace(/\/+$/, "");
+      if (cleanBase) {
+        try {
+          await fetch(`${cleanBase}/visitor_logs.json`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(entry)
+          });
+        } catch {}
+      }
+
+      try {
+        const existing = JSON.parse(localStorage.getItem(LOCAL_LOGS_KEY) || "[]");
+        existing.unshift(entry);
+        localStorage.setItem(LOCAL_LOGS_KEY, JSON.stringify(existing.slice(0, 100)));
+      } catch {}
+
+      if (activeTrackCode || activeTrackLabel) {
+        updateTrackingBanner("Tracked");
+      }
+    }
+
+    function showVpnPopup(ip, reason) {
+      document.getElementById("popupMessage").textContent =
+        `A VPN, proxy, or anonymizer (${reason}) was detected for IP ${ip}. Disable your VPN and try again.`;
+      document.getElementById("vpnPopup").classList.add("active");
+    }
+
+    function closeVpnPopup() {
+      document.getElementById("vpnPopup").classList.remove("active");
+    }
+
+    function detectVpnHeuristic(ispText = "", asnText = "") {
+      const combined = `${ispText} ${asnText}`.toLowerCase();
+      const keywords = [
+        "vpn", "proxy", "tor", "hosting", "datacenter", "data center",
+        "cloud", "vps", "digitalocean", "linode", "vultr", "amazon",
+        "aws", "google cloud", "microsoft", "azure", "ovh", "hetzner",
+        "m247", "nordvpn", "expressvpn", "surfshark", "proton"
+      ];
+      return keywords.some((kw) => combined.includes(kw));
+    }
+
+    function isValidIP(ip) {
+      const ipv4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+      const ipv6 = /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|::1|::)$/;
+      return ipv4.test(ip) || ipv6.test(ip);
+    }
+
+    function setStatus(message, type = "") {
+      const bar = document.getElementById("statusBar");
+      bar.textContent = message;
+      bar.className = "status-bar" + (type ? ` ${type}` : "");
+    }
+
+    function setLoading(isLoading) {
+      document.getElementById("lookupBtn").disabled = isLoading;
+      document.getElementById("myIpBtn").disabled = isLoading;
+    }
+
+    async function fetchFromPrimary(ip) {
+      const endpoint = ip ? `https://ipwho.is/${encodeURIComponent(ip)}` : `https://ipwho.is/`;
+      const response = await fetch(endpoint);
+      if (!response.ok) throw new Error("Primary API request failed.");
+      const data = await response.json();
+      if (!data.success) throw new Error(data.message || "Invalid IP address.");
+
+      const isp = (data.connection && (data.connection.isp || data.connection.org)) || "-";
+      const asn = (data.connection && data.connection.asn) ? `AS${data.connection.asn}` : "-";
+      const sec = data.security || {};
+      const isVpn = Boolean(sec.vpn || sec.proxy || sec.tor || sec.hosting) || detectVpnHeuristic(isp, asn);
+
+      return {
+        ip: data.ip,
+        isVpn,
+        vpnReason: sec.tor ? "Tor Node" : sec.vpn ? "VPN Detected" : sec.proxy ? "Proxy Detected" : sec.hosting ? "Hosting / Datacenter" : "VPN / Proxy Pattern",
+        country: data.country ? `${data.country} (${data.country_code})` : "-",
+        region: data.region || "-",
+        city: data.city || "-",
+        isp,
+        asn,
+        timezone: (data.timezone && data.timezone.id) || "-",
+        latitude: data.latitude,
+        longitude: data.longitude
+      };
+    }
+
+    async function fetchFromFallback(ip) {
+      const endpoint = ip ? `https://ipapi.co/${encodeURIComponent(ip)}/json/` : `https://ipapi.co/json/`;
+      const response = await fetch(endpoint);
+      if (!response.ok) throw new Error("Fallback API request failed.");
+      const data = await response.json();
+      if (data.error) throw new Error(data.reason || "Unable to resolve IP.");
+
+      const isp = data.org || "-";
+      const asn = data.asn || "-";
+      const isVpn = detectVpnHeuristic(isp, asn);
+
+      return {
+        ip: data.ip,
+        isVpn,
+        vpnReason: "VPN / Proxy / Hosting Heuristic",
+        country: data.country_name ? `${data.country_name} (${data.country_code})` : "-",
+        region: data.region || "-",
+        city: data.city || "-",
+        isp,
+        asn,
+        timezone: data.timezone || "-",
+        latitude: data.latitude,
+        longitude: data.longitude
+      };
+    }
+
+    function lookupMyIP(requireCaptcha = false) {
+      document.getElementById("ipInput").value = "";
+      lookupIP(true, requireCaptcha);
+    }
+
+    async function lookupIP(isOwnVisit = false, requireCaptcha = true) {
+      const rawInput = document.getElementById("ipInput").value.trim();
+      const resultsSection = document.getElementById("resultsSection");
+
+      if (requireCaptcha) {
+        if (!RECAPTCHA_SITE_KEY) {
+          setStatus("RECAPTCHA_SITE_KEY is not configured.", "error");
+          return;
+        }
+        if (!isCaptchaVerified()) {
+          setStatus("Please complete the reCAPTCHA verification first.", "warn");
+          return;
+        }
+      }
+
+      if (rawInput && !isValidIP(rawInput)) {
+        setStatus("Please enter a valid IPv4 or IPv6 address.", "error");
+        resultsSection.classList.remove("visible");
+        return;
+      }
+
+      setLoading(true);
+      setStatus("Fetching IP geolocation & VPN status...");
+      resultsSection.classList.remove("visible");
+
+      try {
+        let info;
+        try {
+          info = await fetchFromPrimary(rawInput);
+        } catch {
+          info = await fetchFromFallback(rawInput);
+        }
+
+        latestData = info;
+        renderResult(info);
+
+        if ((isOwnVisit || !rawInput) && !hasLoggedCurrentVisit) {
+          hasLoggedCurrentVisit = true;
+          await saveVisitorLog(info);
+        }
+
+        if (info.isVpn) {
+          setStatus(`VPN / Proxy detected on ${info.ip} — popup alert triggered.`, "error");
+          showVpnPopup(info.ip, info.vpnReason);
+        } else {
+          setStatus(`Location data loaded for ${info.ip} (No VPN detected).`, "success");
+        }
+      } catch (err) {
+        setStatus(`Lookup failed: ${err.message}`, "error");
+      } finally {
+        if (requireCaptcha) {
+          resetCaptcha();
+        }
+        setLoading(false);
+      }
+    }
+
+    function renderResult(info) {
+      document.getElementById("valIp").textContent = info.ip || "-";
+
+      const vpnEl = document.getElementById("valVpn");
+      if (info.isVpn) {
+        vpnEl.textContent = `BLOCKED (${info.vpnReason})`;
+        vpnEl.className = "info-value tag-vpn";
+      } else {
+        vpnEl.textContent = "Clean (No VPN)";
+        vpnEl.className = "info-value tag-safe";
+      }
+
+      document.getElementById("valCountry").textContent = info.country || "-";
+      document.getElementById("valRegion").textContent = info.region || "-";
+      document.getElementById("valCity").textContent = info.city || "-";
+      document.getElementById("valIsp").textContent = info.isp || "-";
+      document.getElementById("valAsn").textContent = info.asn || "-";
+      document.getElementById("valTimezone").textContent = info.timezone || "-";
+
+      const mapBox = document.getElementById("mapBox");
+      const mapFrame = document.getElementById("mapFrame");
+      const mapsLink = document.getElementById("googleMapsLink");
+
+      if (typeof info.latitude === "number" && typeof info.longitude === "number") {
+        const lat = info.latitude;
+        const lon = info.longitude;
+        document.getElementById("valCoords").textContent = `${lat}, ${lon}`;
+
+        const delta = 0.08;
+        const bbox = `${lon - delta},${lat - delta},${lon + delta},${lat + delta}`;
+        mapFrame.src = `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${lat},${lon}`;
+        mapsLink.href = `https://www.google.com/maps?q=${lat},${lon}`;
+        mapBox.style.display = "block";
+        mapsLink.style.display = "inline-block";
+      } else {
+        document.getElementById("valCoords").textContent = "-";
+        mapBox.style.display = "none";
+        mapsLink.style.display = "none";
+      }
+
+      const section = document.getElementById("resultsSection");
+      section.classList.remove("visible");
+      void section.offsetWidth;
+      section.classList.add("visible");
+    }
+
+    function copyReport() {
+      if (!latestData) return;
+      const text = [
+        `IP Address: ${latestData.ip}`,
+        `VPN Status: ${latestData.isVpn ? "VPN/Proxy Detected" : "Clean"}`,
+        `Country: ${latestData.country}`,
+        `Region: ${latestData.region}`,
+        `City: ${latestData.city}`,
+        `ISP: ${latestData.isp}`,
+        `ASN: ${latestData.asn}`,
+        `Timezone: ${latestData.timezone}`,
+        `Coordinates: ${latestData.latitude}, ${latestData.longitude}`
+      ].join("\n");
+
+      navigator.clipboard.writeText(text).then(() => {
+        setStatus("Result copied to clipboard.", "success");
+      }).catch(() => {
+        setStatus("Could not copy automatically. Please copy manually.", "error");
+      });
+    }
+
+    document.getElementById("ipInput").addEventListener("keydown", function (event) {
+      if (event.key === "Enter") {
+        lookupIP(false, true);
+      }
+    });
+
+    window.addEventListener("DOMContentLoaded", () => {
+      updateTrackingBanner("Tracking");
+      mountRecaptcha();
+      lookupMyIP(false);
+    });
+  </script>
+</body>
+</html>
